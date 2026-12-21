@@ -180,6 +180,29 @@ export async function onRequest({ request, env, params }) {
       }
       return json({ results });
     }
+    if (method === 'DELETE' && parts[0] === 'assets' && /^\d+$/.test(parts[1]) && parts.length === 2) {
+      const id = Number(parts[1]);
+      await getAsset(db, id);
+      // Keep assets with custody or lifecycle history in the register.
+      const results = await db.batch([
+        statement(db, `
+          DELETE FROM status_events WHERE asset_id IN (
+            SELECT id FROM assets WHERE id=? AND status='In Stock'
+              AND NOT EXISTS (SELECT 1 FROM assignments WHERE asset_id=assets.id)
+              AND (SELECT COUNT(*) FROM status_events WHERE asset_id=assets.id)=1
+          )
+        `, id),
+        statement(db, `
+          DELETE FROM assets WHERE id=? AND status='In Stock'
+            AND NOT EXISTS (SELECT 1 FROM assignments WHERE asset_id=assets.id)
+            AND NOT EXISTS (SELECT 1 FROM status_events WHERE asset_id=assets.id)
+        `, id)
+      ]);
+      if (!results[0].meta.changes || !results[1].meta.changes) {
+        throw new Problem('Only newly registered assets without custody or status changes can be deleted.', 409);
+      }
+      return json({ ok: true });
+    }
     if (method === 'PUT' && parts[0] === 'assets' && /^\d+$/.test(parts[1]) && parts.length === 2) {
       const id = Number(parts[1]);
       await getAsset(db, id);
