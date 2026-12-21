@@ -262,7 +262,9 @@ function renderDetail() {
     '<div><div class="eyebrow">ASSET · ' + escapeHtml(asset.asset_tag) + '</div><h1>' +
     escapeHtml([asset.make, asset.model].filter(Boolean).join(' ')) + '</h1><p>' + escapeHtml(asset.category) +
     ' · ' + escapeHtml(asset.location) + '</p></div></div><div class="actions">' +
-    button('Edit details', 'edit', 'edit') + '</div></div>' +
+    button('Edit details', 'edit', 'edit') +
+    (asset.status === 'In Stock' && !detail.assignments.length && detail.events.length === 1
+      ? button('Delete asset', '', 'delete') : '') + '</div></div>' +
     '<div class="detail-grid"><div class="detail-column"><section class="panel value-panel"><div class="eyebrow">Tagged value</div>' +
     '<div class="big-value">' + escapeHtml(money(asset.value, asset.currency)) + '</div>' +
     '<div class="info-grid">' + info('Purchase date', dateLabel(asset.purchase_date)) +
@@ -301,7 +303,11 @@ function selectField(label, name, items, value, full = false) {
 function showModal(kind) {
   const asset = detail?.asset;
   let title, fields;
-  if (kind === 'import') {
+  if (kind === 'delete') {
+    title = 'Delete asset';
+    fields = '<p class="field full">Permanently delete asset ' + escapeHtml(asset.asset_tag) +
+      '? This cannot be undone.</p>';
+  } else if (kind === 'import') {
     title = 'Import assets from CSV';
     pendingImport = [];
     fields = '<p class="field full">Choose a CSV file with the template columns. Existing asset tags are skipped and reported.</p>' +
@@ -344,7 +350,7 @@ function showModal(kind) {
     '</button></div><form id="record-form"><div class="form-body">' + fields +
     '<div id="form-error" class="form-error" role="alert" hidden></div></div><div class="dialog-foot">' +
     button('Cancel', '', 'close') + '<button class="btn primary" type="submit">' +
-    (kind === 'import' ? 'Import rows' : 'Save record') + '</button></div></form>';
+    (kind === 'delete' ? 'Delete asset' : kind === 'import' ? 'Import rows' : 'Save record') + '</button></div></form>';
   dialog.showModal();
 }
 async function saveForm(event) {
@@ -378,6 +384,16 @@ async function saveForm(event) {
       await refresh();
       render();
       submit.disabled = true;
+      return;
+    }
+    if (kind === 'delete') {
+      await request('/api/assets/' + assetId, 'DELETE');
+      dialog.close();
+      selectedId = null;
+      detail = null;
+      await refresh();
+      render();
+      notify('Asset deleted.');
       return;
     }
     if (kind === 'new') await request('/api/assets', 'POST', values);
@@ -496,7 +512,7 @@ document.addEventListener('click', event => {
   else if (action === 'clear') { filters = { search: '', status: '', category: '', location: '' }; render(); }
   else if (action === 'export') exportCsv();
   else if (action === 'template') downloadCsv([csvHeaders], 'asset-import-template.csv');
-  else if (['new', 'edit', 'assign', 'return', 'status', 'import'].includes(action)) showModal(action);
+  else if (['new', 'edit', 'assign', 'return', 'status', 'import', 'delete'].includes(action)) showModal(action);
 });
 document.addEventListener('input', event => {
   if (event.target.id === 'search') { filters.search = event.target.value; renderTable(); }
