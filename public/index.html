@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183e35">
+  <title>kinde fieldnote ict asset tracker</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="m5 10 11-6 11 6-11 6-11-6Zm0 6 11 6 11-6M5 22l11 6 11-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div><strong>kinde fieldnote</strong><span>ICT ASSET TRACKER</span></div>
+      </div>
+      <div class="side-label">WORKSPACE</div>
+      <nav aria-label="Workspace">
+        <button class="nav active" data-nav="overview"><span data-icon="grid"></span><span>Overview</span></button>
+        <button class="nav" data-nav="register"><span data-icon="box"></span><span>Asset register</span><small id="nav-count">0</small></button>
+        <div class="side-divider"></div>
+        <div class="side-label">OPERATIONS</div>
+        <button class="nav" data-nav="custody"><span data-icon="users"></span><span>Custody</span></button>
+        <button class="nav" data-nav="service"><span data-icon="tool"></span><span>Service queue</span></button>
+      </nav>
+      <div class="side-bottom">
+        <div class="workspace-card"><span class="workspace-symbol" data-icon="layers"></span><div><b>IT workspace</b><small>Asset management</small></div></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-button" id="menu-button" aria-label="Toggle navigation"><span data-icon="menu"></span></button>
+        <div class="breadcrumb"><span>Workspace</span><span data-icon="chevron"></span><b id="crumb">Overview</b></div>
+        <div class="connection"><i></i><span id="connection-text">Connecting</span></div>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="content" class="content"></div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>
