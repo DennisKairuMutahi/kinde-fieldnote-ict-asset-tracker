@@ -46,3 +46,7 @@ An empty status defaults to In Stock. Assigned rows require Holder, Email, and D
 The database contains assets, employees, assignments, and status events. Values are stored in minor currency units and displayed separately by currency. The hosted AppDeploy database does not automatically transfer to D1.
 
 This version does not include sign-in or verified operator identities. The name “kinde” is part of the requested app name and does not enable Kinde sign-in. Arrange appropriate access control before using real company records on an internet-accessible deployment.
+
+## Deleting an asset
+
+Open an asset in the register and choose **Delete asset**. Confirm the deletion in the dialog. This action is available for newly registered assets still in stock with no assignments or subsequent status changes. Assets with custody or lifecycle history are retained.
