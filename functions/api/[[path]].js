@@ -1,3 +1,4 @@
+import { ticketRequest } from '../../src/tickets-api.js';
 const categories = ['Laptop','Desktop','Server','Network Gear','Software License','Mobile/Peripheral'];
 const statuses = ['In Stock','Assigned','Under Repair','Lost/Stolen','Retired'];
 const types = ['Receipt','Warranty','Handover Form','Disposal Cert'];
@@ -86,6 +87,8 @@ async function create(db, data, importing=false) {
   return await assetById(db,key);
 }
 export async function onRequest({request,env,params}) {
+  const segments=Array.isArray(params.path)?params.path:String(params.path||'').split('/').filter(Boolean);
+  if(segments[0]==='tickets')return ticketRequest({request,env,params:{path:segments}});
   if (!env.DB) return response({error:'Database binding DB is missing.'},503);
   const db=env.DB, p=Array.isArray(params.path) ? params.path : String(params.path || '').split('/').filter(Boolean);
   const method=request.method;
@@ -167,6 +170,7 @@ export async function onRequest({request,env,params}) {
           AND NOT EXISTS(SELECT 1 FROM assignments WHERE asset_id=assets.id)
           AND NOT EXISTS(SELECT 1 FROM maintenance_logs WHERE asset_id=assets.id)
           AND NOT EXISTS(SELECT 1 FROM attachments WHERE asset_id=assets.id)
+            AND NOT EXISTS(SELECT 1 FROM tickets WHERE asset_id=assets.id)
           AND NOT EXISTS(SELECT 1 FROM audit_logs WHERE asset_id=assets.id AND action_type NOT IN ('Created','Edited'))`,
           time,time,who,str(data,'note',true),key).run();
         if (!result.meta.changes) throw fail('Only unused, newly registered assets can be deleted. Retire assets with history instead.',409);

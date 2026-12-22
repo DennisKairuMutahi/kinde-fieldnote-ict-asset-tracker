@@ -56,3 +56,25 @@ Cloudflare references: [D1 migrations](https://developers.cloudflare.com/d1/refe
 The Pages Functions API is under `/api`. Assets and employees support listing and creation, with updates on individual records. Asset detail includes audit, assignments, maintenance and documents. Workflow routes include `/api/assets/:id/assignments`, `transfer`, `return`, `status`, `acknowledge`, `maintenance` and `documents`. Audit entries have no edit or delete endpoints.
 
 The tracker does not include a sign-in system. Use fictional records for demonstrations.
+
+## Service desk extension
+
+The Tickets workspace links support requests to existing assets and employees. It includes a dashboard summary, search and filter pills, age and repeat-issue indicators, ticket details, shift handoff notes, and an asset history drawer. Asset details also show linked tickets.
+
+Repair tickets record the vendor, job reference and costs. After changing a repair ticket to In Progress or Resolved/Closed, the app offers to update the asset lifecycle. Assigned assets must first be returned through the existing custody workflow. Completing a repair creates a maintenance record and an asset audit event. Repair costs must use the asset currency.
+
+The Reports and Tickets pages offer CSV, Excel-compatible downloads and browser printing for the four service desk presets and the filtered queue. Monthly repairs uses the ticket creation month. Reliability review highlights five or more lifetime tickets or repair costs reaching 50% of purchase cost in the same currency.
+
+### Import and refresh
+
+Use Refresh / Sync Now to refresh the local register or import a CSV. The template requires ticket_id, title and requester. Requester and technician can be an existing employee name or email. Asset tags and serial numbers must match existing assets. Other columns are optional, with defaults of General Support, Medium, Open and KES. An existing external ticket ID is updated on import. Review the row results and correct skipped records before importing again.
+
+Last sync records a local refresh or CSV import. The Spiceworks link opens the existing portal. No automatic Spiceworks connection is configured.
+
+### Demo and migration
+
+Migration `0003_tickets.sql` adds the ticket, handoff note and settings tables without rewriting inventory records. Apply pending migrations before deploying this version. The optional `seeds/tickets-demo.sql` adds 14 fictional tickets and four notes only when the ticket table is empty and matching demo inventory exists. Local demo mode runs both seeds. Regenerate them with `npm run seed:generate`. Keep demo data out of production.
+
+### Current limitations
+
+Employee self-service with private, employee-specific views is not implemented. The existing application does not establish verified employee identities. Internal/public note labels are stored for workflow purposes, and the current IT workspace can read all notes. Do not use this build for confidential employee or support data on a publicly accessible site. The My Tickets filter is a saved technician selection for convenience.

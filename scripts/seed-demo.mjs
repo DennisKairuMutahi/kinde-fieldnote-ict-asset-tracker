@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import './seed-tickets.mjs';
 
 // Generate an optional, empty-database-only demo seed. Never run during build.
 const q = s => "'" + String(s).replaceAll("'", "''") + "'";

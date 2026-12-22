@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#183e35">
   <title>kinde fieldnote ict asset tracker</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/tickets.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
       <nav aria-label="Workspace">
         <button class="nav active" data-nav="overview"><span data-icon="grid"></span><span>Overview</span></button>
         <button class="nav" data-nav="register"><span data-icon="box"></span><span>Asset register</span><small id="nav-count">0</small></button>
+        <button class="nav" data-nav="tickets"><span data-icon="layers"></span><span>Tickets</span><small id="ticket-count">0</small></button>
         <div class="side-divider"></div>
         <div class="side-label">OPERATIONS</div>
         <button class="nav" data-nav="custody"><span data-icon="users"></span><span>Employees & custody</span></button>
@@ -42,6 +44,7 @@
     </main>
   </div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="tk-overlay" class="tk-overlay" hidden></div>
 </body>
 </html>
 
