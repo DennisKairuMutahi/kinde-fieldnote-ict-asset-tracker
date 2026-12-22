@@ -59,6 +59,12 @@ The tracker does not include a sign-in system. Use fictional records for demonst
 
 ## Service desk extension
 
+### Support categories
+
+The ticket form offers 19 IT support categories. The queue groups tickets by category by default and can switch to a flat list or filter to one category. The category report includes total, active and resolved/closed counts.
+
+Apply `0004_ticket_categories.sql` before releasing this version. It adds the support category and maps existing tickets to the closest available category. Existing repair classifications, costs, notes and asset links remain intact. Review older tickets in the general category and reclassify them where appropriate.
+
 The Tickets workspace links support requests to existing assets and employees. It includes a dashboard summary, search and filter pills, age and repeat-issue indicators, ticket details, shift handoff notes, and an asset history drawer. Asset details also show linked tickets.
 
 Repair tickets record the vendor, job reference and costs. After changing a repair ticket to In Progress or Resolved/Closed, the app offers to update the asset lifecycle. Assigned assets must first be returned through the existing custody workflow. Completing a repair creates a maintenance record and an asset audit event. Repair costs must use the asset currency.

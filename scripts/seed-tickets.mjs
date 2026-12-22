@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { normalizeCategory } from '../src/ticket-categories.js';
 const q=v=>v===null?'NULL':"'"+String(v).replaceAll("'","''")+"'";
 const asset=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const ticket=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -28,8 +29,8 @@ cases.forEach(([title,category,priority,status,a,person,room,h,cost,parent],i)=>
   const values=[q(ticket(i+1)),q('TKT-'+String(i+1).padStart(4,'0')),q('SW-DEMO-'+(4821+i)),q(null),q(title),
     q('Sample service desk request for '+room+'.'),q(category),q(priority),q(status),q(asset(a)),q(asset(person)),q(room),
     q(asset(105)),q(repair?'Example Service Centre':null),q(repair?'JOB-'+(4400+i):null),String(cost*100),String(cost*100),
-    q('KES'),parent?'1':'0',q(parent?ticket(parent):null),q(done?'Work completed and checked.':null),when,when,done?when:'NULL'];
-  lines.push('INSERT INTO tickets(id,ticket_number,ticket_id,url,title,description,category,priority,status,asset_id,requester_id,department_or_room,assigned_technician_id,repair_vendor,repair_rma,estimated_cost_minor,actual_cost_minor,currency,is_recurring_flag,parent_recurring_ticket_id,resolution_notes,created_at,updated_at,closed_at) SELECT '+values.join(',')+' WHERE (SELECT enabled FROM ticket_seed_gate)=1;');
+    q('KES'),parent?'1':'0',q(parent?ticket(parent):null),q(done?'Work completed and checked.':null),q(normalizeCategory(category)),when,when,done?when:'NULL'];
+  lines.push('INSERT INTO tickets(id,ticket_number,ticket_id,url,title,description,category,priority,status,asset_id,requester_id,department_or_room,assigned_technician_id,repair_vendor,repair_rma,estimated_cost_minor,actual_cost_minor,currency,is_recurring_flag,parent_recurring_ticket_id,resolution_notes,support_category,created_at,updated_at,closed_at) SELECT '+values.join(',')+' WHERE (SELECT enabled FROM ticket_seed_gate)=1;');
 });
 for(const [n,note] of [[1,'Screen assembly ordered from vendor.'],[3,'Waiting for the next room availability window.'],[6,'Fan delivery expected tomorrow.'],[10,'Confirm renewal with the license owner.']]){
   lines.push('INSERT INTO ticket_handoff_notes SELECT '+[q('20000000-0000-4000-8000-'+String(n).padStart(12,'0')),q(ticket(n)),q('Leah Achieng'),q(note),'1',"datetime('now','-2 hours')"].join(',')+' WHERE (SELECT enabled FROM ticket_seed_gate)=1;');

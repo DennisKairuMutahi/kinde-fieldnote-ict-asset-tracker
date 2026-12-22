@@ -8,7 +8,7 @@ const root=new URL('../',import.meta.url);
 mkdirSync(new URL('.data/',root),{recursive:true});
 const raw=new DatabaseSync(fileURLToPath(new URL('.data/fieldnote.sqlite',root)));
 raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS local_migrations(name TEXT PRIMARY KEY)');
-for(const name of ['0001_initial.sql','0002_inventory.sql','0003_tickets.sql']){
+for(const name of ['0001_initial.sql','0002_inventory.sql','0003_tickets.sql','0004_ticket_categories.sql']){
   if(raw.prepare('SELECT name FROM local_migrations WHERE name=?').get(name))continue;
   raw.exec('BEGIN');
   try{raw.exec(readFileSync(new URL('migrations/'+name,root),'utf8'));
