@@ -1,52 +1,58 @@
-# kinde fieldnote ict asset tracker
+# Kinde Fieldnote ICT Asset Tracker
 
-A GitHub-ready ICT asset register for Cloudflare Pages Functions and Cloudflare D1. The app includes a dashboard, asset records, current holders, custody history, lifecycle events, and CSV import and export.
+A lightweight Cloudflare Pages and D1 inventory workspace for a small IT team. The existing green sidebar, dashboard and register layout are retained. The same data layer also runs locally with Node and SQLite.
 
-## Project layout
+## Gap analysis
 
-- `public/` contains the responsive interface.
-- `functions/api/[[path]].js` handles the app's JSON API.
-- `migrations/0001_initial.sql` creates the relational tables.
-- `scripts/build.mjs` copies the interface into `dist/`.
-- `wrangler.example.jsonc` is a local configuration example.
+| Existing | Upgrade |
+| --- | --- |
+| Dashboard, value totals and status breakdown | Category and status charts, repair counts and 30/60/90-day expiry alerts |
+| Asset register and CSV import/export | UUIDs, generated reusable tags, procurement, lifespan and hardware/license details, additional filters |
+| Employee assignments and status events | Employee directory, transfers, returns, handover acknowledgment and immutable audit timeline |
+| Basic asset details | Four tabs for specifications, custody/audit, maintenance and documents |
+| No maintenance, documents or report views | Repair records, PDF/image previews and printable CSV/PDF reports |
 
-## Run locally
+## Local preview
 
-Use Node.js 22 or newer.
+Use Node 22.13 or newer. From the project directory:
 
-1. Run `npm install`.
-2. Copy `wrangler.example.jsonc` to `wrangler.jsonc`. Replace the example database ID with the ID of your D1 database.
-3. Run `npm run db:local` to create the local tables.
-4. Run `npm run dev` and open the address shown in the terminal.
+    npm run demo
 
-Wrangler stores local development data separately from the hosted D1 database.
+Open http://127.0.0.1:8788. The local database is stored in `.data/fieldnote.sqlite`. Demo mode seeds 18 fictional assets and 6 fictional employees only when both tables are empty. Use `npm start` for an empty workspace. Run `npm run check` for the in-memory migration and workflow checks.
 
-## Publish from GitHub
+The generated demo SQL is in `seeds/demo.sql`. Regenerate it with `npm run seed:generate`. Never apply the demo seed to a production database containing company records.
 
-1. Put the contents of this folder at the root of a GitHub repository. Run `npm install` and commit the generated `package-lock.json` with the source.
-2. Create a D1 database in Cloudflare. Copy the example Wrangler file as described above and run `npm run db:remote` to apply the schema to that database.
-3. In Cloudflare Pages, import the GitHub repository. Set the build command to `npm run build` and the output directory to `dist`. Keep the project root at the repository root.
-4. In the Pages project settings, add a D1 binding named `DB` pointing to the database from step 2. Redeploy after adding the binding.
-5. Open the Pages URL. The register starts empty.
+## Data and migration
 
-The local `wrangler.jsonc` is ignored by Git. If you choose to manage Pages settings through a committed Wrangler configuration instead, use the actual project settings and database ID for that environment.
+`0001_initial.sql` is the original schema. `0002_inventory.sql` copies the legacy records into UUID-based assets and employees, retains custody and status history, and adds audit, maintenance and attachment tables. Numeric legacy asset URLs remain resolvable through `legacy_id`. Old categories and statuses are mapped to the new lists. Disposed assets become Retired. The original status text remains in the imported audit events.
 
-Cloudflare's instructions cover [Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/), [D1 bindings](https://developers.cloudflare.com/d1/best-practices/use-d1-from-pages/), and [migrations](https://developers.cloudflare.com/d1/reference/migrations/).
+The asset tag is unique among non-retired records and may be reused after retirement. Serial numbers are unique when populated. Before upgrading, check for duplicate nonempty serial numbers in the original assets table. Resolve duplicates deliberately before migrating. The migration will fail if they violate the new unique index.
 
-## CSV import and export
+Asset insert and update triggers append audit records. Audit rows cannot be updated or deleted through the application or ordinary SQL updates. Deleting an unused asset removes it from the register while retaining its audit record. Assets with custody, maintenance or subsequent status history must be retired.
 
-Export CSV downloads the currently filtered asset list. Import CSV accepts the same column headings. Download a blank template from the import dialog.
+## Cloudflare release
 
-Required columns are Asset Tag, Category, Model, Location, Tagged Value, and Currency. Optional columns are Make, Serial Number, Purchase Date, Warranty Expiry, Status, Holder, Email, and Department. Dates use `YYYY-MM-DD`. Supported currencies are KES, USD, EUR, and GBP. Categories and statuses must match the choices in the app.
+1. Back up the existing D1 database and rehearse the migration on a separate copy. Record the original asset, assignment and status-event counts. Check duplicate serials with `SELECT serial_number, COUNT(*) FROM assets WHERE trim(serial_number) <> '' GROUP BY serial_number COLLATE NOCASE HAVING COUNT(*) > 1;` before migration.
+2. Install dependencies with `npm install`. Use a local Wrangler configuration based on `wrangler.example.jsonc` with the existing D1 database name, ID and binding `DB`. Do not commit local configuration.
+3. Review pending migrations with `npx wrangler d1 migrations list <DATABASE_NAME> --remote`. Apply to the rehearsal database first with `npx wrangler d1 migrations apply <DATABASE_NAME> --remote`.
+4. Verify migrated counts, active holders, audit history and sample workflows in the rehearsal environment. The old application cannot use the new schema, so schedule the production migration and code release together during a maintenance window.
+5. Apply the migration to the intended production database, then deploy the updated Pages build. Pages uses `npm run build` with output `dist` and the existing `DB` binding. Confirm the site and records after deployment.
 
-An empty status defaults to In Stock. Assigned rows require Holder, Email, and Department. Imports create new assets and initial lifecycle records. Existing asset tags are skipped and reported. Import does not replace existing records or recreate prior custody history. Each import accepts up to 500 rows.
+If the migration or verification fails, stop the release and use the rehearsed database recovery procedure. Restoring only the old application after a successful schema migration is insufficient.
 
-## Data and access
+Cloudflare references: [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) and [D1 import/export](https://developers.cloudflare.com/d1/best-practices/import-export-data/).
 
-The database contains assets, employees, assignments, and status events. Values are stored in minor currency units and displayed separately by currency. The hosted AppDeploy database does not automatically transfer to D1.
+## Workflows
 
-This version does not include sign-in or verified operator identities. The name “kinde” is part of the requested app name and does not enable Kinde sign-in. Arrange appropriate access control before using real company records on an internet-accessible deployment.
+- Open an asset to view its four tabs. Assign to an active employee, transfer custody, or record a return with condition notes and a destination status.
+- The handover form opens after assignment. Print or save it as PDF, download the HTML form, and record the employee acknowledgment.
+- Log maintenance from the asset or maintenance view. Complete a repair with its return date. Return an assigned asset before logging a repair.
+- Upload receipts, warranties, handover forms and disposal certificates. The initial implementation stores PDF, PNG and JPEG files in D1 with a 700 KB per-file limit. Larger files need a separate document storage integration.
+- Reports include inventory summaries, employee accountability, upcoming expirations, filtered inventory and maintenance costs. Use CSV export or the browser print dialog to save a PDF.
+- Import uses the downloadable CSV template and accepts columns from the earlier export. The wizard validates rows and reports duplicates or errors. Assigned rows require an employee name, email and department. Rows without a status start In Stock.
 
-## Deleting an asset
+## Application routes
 
-Open an asset in the register and choose **Delete asset**. Confirm the deletion in the dialog. This action is available for newly registered assets still in stock with no assignments or subsequent status changes. Assets with custody or lifecycle history are retained.
+The Pages Functions API is under `/api`. Assets and employees support listing and creation, with updates on individual records. Asset detail includes audit, assignments, maintenance and documents. Workflow routes include `/api/assets/:id/assignments`, `transfer`, `return`, `status`, `acknowledge`, `maintenance` and `documents`. Audit entries have no edit or delete endpoints.
+
+The tracker does not include a sign-in system. Use fictional records for demonstrations.
