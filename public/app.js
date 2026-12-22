@@ -29,15 +29,16 @@ const note=(label='Notes')=>'<label class="field full">'+esc(label)+'<textarea n
 const actor=()=>input('Recorded by','actor','IT Department','text',true);
 function toast(s){const n=document.querySelector('#notice');n.textContent=s;n.hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.hidden=true,4000)}
 async function api(path,method='GET',data){const r=await fetch('/api/'+path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j}
-async function refresh(){try{const [a,e,m]=await Promise.all([api('assets'),api('employees'),api('maintenance')]);assets=a.assets;employees=e.employees;maintenance=m.maintenance;document.querySelector('#nav-count').textContent=assets.filter(x=>x.status!=='Retired').length;document.querySelector('.connection').classList.add('connected');document.querySelector('#connection-text').textContent='Register connected'}catch(e){document.querySelector('#connection-text').textContent='Connection unavailable';toast(e.message)}}
+async function refresh(){try{const [a,e,m]=await Promise.all([api('assets'),api('employees'),api('maintenance'),tkLoad()]);assets=a.assets;employees=e.employees;maintenance=m.maintenance;document.querySelector('#nav-count').textContent=assets.filter(x=>x.status!=='Retired').length;document.querySelector('.connection').classList.add('connected');document.querySelector('#connection-text').textContent='Register connected'}catch(e){document.querySelector('#connection-text').textContent='Connection unavailable';toast(e.message)}}
 function heading(k,title,desc,actions=''){return '<div class="page-heading"><div><div class="eyebrow">'+esc(k)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div><div class="actions">'+actions+'</div></div>'}
 function navigate(p){page=p;selected=null;detail=null;document.querySelector('#sidebar').classList.remove('open');render()}
 function render(){
   document.querySelectorAll('[data-nav]').forEach(n=>n.classList.toggle('active',n.dataset.nav===page));
-  document.querySelector('#crumb').textContent=selected?'Asset details':({overview:'Overview',register:'Asset register',custody:'Employees & custody',service:'Maintenance',reports:'Reports'}[page]);
+  document.querySelector('#crumb').textContent=selected?'Asset details':({overview:'Overview',register:'Asset register',tickets:'Tickets',custody:'Employees & custody',service:'Maintenance',reports:'Reports'}[page]);
   if(selected&&detail){renderDetail();return}
-  content.innerHTML=page==='overview'?overview():page==='register'?register():page==='custody'?custody():page==='service'?service():reports();
+  content.innerHTML=page==='overview'?overview():page==='register'?register():page==='tickets'?tkPage():page==='custody'?custody():page==='service'?service():reports();
   if(page==='register')renderRows();
+  if(page==='tickets')tkRows();
 }
 function totals(list){const t={};list.forEach(a=>t[a.currency]=(t[a.currency]||0)+a.purchase_cost_minor);return Object.entries(t).map(([c,n])=>money(n,c)).join(' · ')||'—'}
 function metric(label,value,sub,highlight=false){return '<div class="metric '+(highlight?'value':'')+'"><div class="metric-label">'+esc(label)+'</div><div class="metric-number">'+esc(value)+'</div><div class="metric-note">'+esc(sub)+'</div></div>'}
@@ -49,7 +50,7 @@ function overview(){const active=assets.filter(a=>a.status!=='Retired');const co
     '<div class="metrics">'+metric('TOTAL ASSETS',active.length,'Active inventory')+metric('TOTAL ASSET VALUE',totals(active),'Grouped by currency',true)+metric('ASSIGNED / IN STOCK',count('Assigned')+' / '+count('In Stock'),'Custody and availability')+metric('UNDER REPAIR',count('Under Repair'),'Assets in service')+'</div>'+
     '<div class="chart-grid">'+chart('By category',categories.map(c=>[c,active.filter(a=>a.category===c).length]))+
     chart('By status',statuses.map(s=>[s,assets.filter(a=>a.status===s).length]))+'</div>'+expirationWidget()+
-    '<section class="portfolio"><div class="section-heading"><h2>Value by status</h2></div>'+table(['Status','Assets','Value'],statuses.map(s=>[pill(s),String(assets.filter(a=>a.status===s).length),esc(totals(assets.filter(a=>a.status===s)))]))+'</section>';
+    '<section class="portfolio"><div class="section-heading"><h2>Value by status</h2></div>'+table(['Status','Assets','Value'],statuses.map(s=>[pill(s),String(assets.filter(a=>a.status===s).length),esc(totals(assets.filter(a=>a.status===s)))]))+'</section>'+tkDashboard();
 }
 function table(head,rows){return '<div class="table-scroll"><table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+ (rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+head.length+'">No records to display.</td></tr>')+'</tbody></table></div>'}
 function linkAsset(a){return '<button class="link-button" data-action="open" data-id="'+esc(a.id)+'">'+esc(a.asset_tag)+' · '+esc(a.name)+'</button>'}
@@ -73,7 +74,7 @@ function service(){return heading('Operations','Maintenance','Repair history and
   '<section class="portfolio">'+table(['Asset','Issue','Vendor','Sent','Status',''],maintenance.map(m=>[
     btn(m.asset_tag,'open',false,m.asset_id),esc(m.issue_description),esc(m.repair_vendor),esc(m.date_sent),esc(m.status),
     btn('View','open',false,m.asset_id)]))+'</section>'}
-function reports(){return heading('Reporting','Reports','Export or print summaries for operational reporting.')+
+function reports(){return heading('Reporting','Reports','Export or print summaries for operational reporting.')+tkReportBar()+
   '<section class="portfolio"><div class="report-controls">'+choice('Report','report',['Inventory Summary','Employee Accountability','Upcoming Expirations','Filtered Inventory','Maintenance Costs'],report)+
   (report==='Employee Accountability'?choice('Employee','reportEmployee',employees.map(e=>({value:e.id,label:e.full_name})),reportEmployee):'')+
   (report==='Upcoming Expirations'?choice('Window (days)','days',['30','60','90'],String(days)):'')+
@@ -108,7 +109,7 @@ function renderDetail(){const a=detail.asset;let specs={};try{specs=JSON.parse(a
   if(tab===tabs[2])body=btn('Log maintenance','maintenance',true)+table(['Issue','Vendor','Cost','Sent','Returned','Status',''],detail.maintenance.map(m=>[esc(m.issue_description),esc(m.repair_vendor),esc(money(m.repair_cost_minor,a.currency)),esc(m.date_sent),esc(dateText(m.date_returned)),esc(m.status),m.status==='In Progress'?btn('Complete','complete',false,m.id):'']));
   if(tab===tabs[3])body=btn('Upload document','document',true)+table(['File','Type','Uploaded',''],detail.documents.map(d=>[esc(d.file_name),esc(d.file_type),esc(dateText(d.uploaded_at)),btn('Preview','preview',false,d.id)]));
   content.innerHTML='<button class="link-button" data-action="back">← Back to '+esc(page)+'</button><div class="detail-heading"><div><div class="eyebrow">'+esc(a.asset_tag)+'</div><h1>'+esc(a.name)+'</h1>'+pill(a.status)+'</div><div class="actions">'+actions+'</div></div>'+
-    '<div class="tabs">'+tabs.map(t=>'<button class="'+(t===tab?'active':'')+'" data-action="tab" data-id="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div><section class="portfolio detail-body">'+body+'</section>';
+    '<div class="tabs">'+tabs.map(t=>'<button class="'+(t===tab?'active':'')+'" data-action="tab" data-id="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div><section class="portfolio detail-body">'+body+'</section>'+(tab===tabs[0]?tkAssetPanel(a):'');
 }
 function modal(title,fields,handler,label='Save'){
   submitHandler=handler;

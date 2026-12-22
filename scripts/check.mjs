@@ -13,6 +13,7 @@ raw.exec(`
   INSERT INTO status_events VALUES(1,1,'Assigned','2025-01-01','Legacy IT','Assigned');
 `);
 raw.exec(read('migrations/0002_inventory.sql'));
+raw.exec(read('migrations/0003_tickets.sql'));
 assert.equal(raw.prepare('SELECT count(*) n FROM assets').get().n,1);
 assert.equal(raw.prepare('SELECT count(*) n FROM assets WHERE custodian_id IS NOT NULL').get().n,1);
 assert.throws(()=>raw.exec("UPDATE audit_logs SET notes='changed'"));
@@ -68,4 +69,28 @@ seed.exec(read('migrations/0001_initial.sql'));seed.exec(read('migrations/0002_i
 assert.equal(seed.prepare('SELECT count(*) n FROM assets').get().n,18);
 assert.equal(seed.prepare('SELECT count(*) n FROM employees').get().n,6);
 seed.exec(read('seeds/demo.sql'));assert.equal(seed.prepare('SELECT count(*) n FROM assets').get().n,18);
+[s,r]=await call('POST','assets',{name:'Repair device',category:'Laptop',location:'HQ',purchase_cost:'200',currency:'KES',actor:'IT'});
+assert.equal(s,201,JSON.stringify(r));const repairAsset=r.asset.id;
+const ticket={title:'Repair test',description:'Screen issue',category:'Hardware Repair',priority:'High',
+  status:'In Progress',asset_id:repairAsset,requester_id:employee,assigned_technician_id:employee,
+  currency:'KES',estimated_cost:'100.50',actual_cost:'85.25',repair_vendor:'Workshop'};
+[s,r]=await call('POST','tickets',ticket);assert.equal(s,201,JSON.stringify(r));
+const tid=r.ticket.id;assert.equal(r.ticket.ticket_number,'TKT-0001');
+[s,r]=await call('POST','tickets/'+tid+'/asset-sync',{action:'start',actor:'IT'});assert.equal(s,200,JSON.stringify(r));
+[s,r]=await call('POST','tickets/'+tid+'/notes',{author_name:'IT',note_text:'Parts ordered',is_internal:true});
+assert.equal(s,201,JSON.stringify(r));
+[s,r]=await call('GET','tickets/'+tid);assert.equal(r.notes.length,1);assert.equal(r.notes[0].is_internal,1);
+[s,r]=await call('PUT','tickets/'+tid,{...ticket,status:'Resolved'});assert.equal(s,200,JSON.stringify(r));
+[s,r]=await call('POST','tickets/'+tid+'/asset-sync',{action:'finish',actor:'IT'});
+assert.equal(s,200,JSON.stringify(r));
+[s,r]=await call('POST','tickets/'+tid+'/asset-sync',{action:'finish',actor:'IT'});assert.equal(s,200);
+[s,r]=await call('POST','tickets/import',{rows:[{...ticket,ticket_id:'SW-1',status:'Open'}, {...ticket,ticket_id:'SW-2',requester_id:''}]});
+assert.equal(s,200,JSON.stringify(r));assert.equal(r.results[0].ok,true);assert.equal(r.results[1].ok,false);
+[s,r]=await call('POST','tickets/import',{rows:[{...ticket,ticket_id:'SW-1',status:'Pending'}]});
+assert.equal(r.results[0].ok,true);assert.equal(raw.prepare("SELECT count(*) n FROM tickets WHERE ticket_id='SW-1'").get().n,1);
+seed.exec(read('migrations/0003_tickets.sql'));seed.exec(read('seeds/tickets-demo.sql'));
+assert.equal(seed.prepare('SELECT count(*) n FROM tickets').get().n,14);
+seed.exec(read('seeds/tickets-demo.sql'));assert.equal(seed.prepare('SELECT count(*) n FROM tickets').get().n,14);
+assert.equal(seed.prepare('SELECT count(*) n FROM ticket_handoff_notes').get().n,4);
+assert.equal(seed.prepare("SELECT value FROM system_settings WHERE key='next_ticket_number'").get().value,'15');
 console.log('Migration, custody, acknowledgment, maintenance, retirement, audit and demo seed checks passed.');
