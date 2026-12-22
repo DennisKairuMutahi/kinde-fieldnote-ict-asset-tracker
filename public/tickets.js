@@ -1,10 +1,17 @@
-const tkCategories=['Hardware Repair','Preventive Maintenance','Software / License','Network / Connectivity',
-  'Onboarding / Offboarding','General Support','Others'];
+const tkCategories=[
+  'Hardware and computer maintenance','Printers and printing','Network and internet',
+  'Email and Microsoft 365','User accounts and access management','Software and applications',
+  'Data backup and recovery','VoIP and communication','IT support and training',
+  'Cybersecurity and antivirus','Onboarding and offboarding','IT procurement and asset management',
+  'Audio/visual (AV) and conferencing','CCTV and physical security','Mobile device management (MDM)',
+  'Server and infrastructure','Website and domain management','ERP and business systems','General inquiry and other'
+];
+const tkRepairCategory=c=>[tkCategories[0],tkCategories[1],tkCategories[12]].includes(c);
 const tkPriorities=['Critical','High','Medium','Low'];
 const tkStatuses=['Open','Pending','In Progress','Resolved','Closed'];
 const tkPresets=['Open High-Priority & Overdue Tickets','Monthly Repairs & Vendor Costs',
   'Tickets by Technician','Recurring Issues & Asset Reliability'];
-let tkTickets=[],tkSettings={},tkFilter={search:'',status:'All',priority:'',quick:'',tech:'',hours:72};
+let tkTickets=[],tkSettings={},tkFilter={search:'',status:'All',priority:'',quick:'',tech:'',category:'',group:true,hours:72};
 let tkReport=tkPresets[0];
 const tkRepair=t=>['Hardware Repair','Preventive Maintenance'].includes(t.category);
 const tkDone=t=>['Resolved','Closed'].includes(t.status);
@@ -42,8 +49,9 @@ function tkPage(){
     tkBtn('New ticket','new','',true))+tkCounts()+
     '<section class="portfolio tk-sync"><div><b>Last sync / refresh</b><small>'+esc(last)+' · Local register</small></div>'+
     tkBtn('Refresh / Sync Now','sync')+'<a class="btn" href="https://kinde.on.spiceworks.com/portal/" target="_blank" rel="noopener">Open Spiceworks</a></section>'+
-    '<section class="register"><div class="register-head"><h2>Ticket queue</h2></div><div class="tk-filters">'+
+    '<section class="register"><div class="register-head"><h2>Ticket queue</h2>'+tkBtn(tkFilter.group?'Show flat list':'Group by category','toggle-group')+'</div><div class="tk-filters">'+
     '<label class="search"><input id="tk-search" placeholder="Search ticket, title, asset tag or serial" value="'+esc(tkFilter.search)+'"></label>'+
+    choice('Support category','tk-category-filter',[{value:'',label:'All support categories'},...tkCategories.map(c=>({value:c,label:c}))],tkFilter.category)+
     '<div class="tk-pills"><b>Status</b>'+['All','Open','Pending','In Progress','Resolved','Closed'].map(s=>tkPill(s,'filter-status',s,tkFilter.status===s)).join('')+'</div>'+
     '<div class="tk-pills"><b>Priority</b>'+tkPriorities.map(s=>tkPill(s,'filter-priority',s,tkFilter.priority===s)).join('')+'</div>'+
     '<div class="tk-pills"><b>Quick filters</b>'+[['My Tickets','mine'],['Overdue >24h','late24'],['Overdue >72h','late72'],['Recurring Issues','repeat']].map(([l,v])=>tkPill(l,'filter-quick',v,tkFilter.quick===v)).join('')+
@@ -54,6 +62,7 @@ function tkFiltered(){
   const q=tkFilter.search.toLowerCase();
   return tkTickets.filter(t=>(!q||[t.ticket_number,t.ticket_id,t.title,t.asset_tag,t.serial_number].join(' ').toLowerCase().includes(q))&&
     (tkFilter.status==='All'||t.status===tkFilter.status)&&(!tkFilter.priority||t.priority===tkFilter.priority)&&
+    (!tkFilter.category||t.support_category===tkFilter.category)&&
     (!tkFilter.tech||t.assigned_technician_id===tkFilter.tech)&&
     (!tkFilter.quick||(tkFilter.quick==='mine'?t.assigned_technician_id===localStorage.getItem('fieldnote_technician'):
       tkFilter.quick==='late24'?tkStalled(t,24):tkFilter.quick==='late72'?tkStalled(t,72):!!(t.is_recurring_flag||t.parent_recurring_ticket_id))));
@@ -61,11 +70,16 @@ function tkFiltered(){
 function tkRows(){
   const node=document.querySelector('#tk-rows');if(!node)return;
   const rows=tkFiltered();
-  node.innerHTML=table(['Ticket','Priority','Status','Asset','Technician','Age'],rows.map(t=>[
+  const makeTable=list=>table(['Ticket','Category','Priority','Status','Asset','Technician','Age'],list.map(t=>[
     tkTicketLink(t)+'<small class="sub">'+esc(t.title)+'</small>'+tkRecurring(t),
+    esc(t.support_category||t.category),
     tkBadge(t.priority,t.priority.toLowerCase()),tkBadge(t.status),tkAsset(t),esc(t.technician_name||'Unassigned'),
     esc(Math.floor(tkHours(t))+'h')+' '+tkAge(t)
   ]));
+  node.innerHTML=tkFilter.group&&rows.length?tkCategories.map(c=>{
+    const list=rows.filter(t=>t.support_category===c);
+    return list.length?'<div class="register-head"><h3>'+esc(c)+' · '+list.length+'</h3></div>'+makeTable(list):'';
+  }).join(''):makeTable(rows);
 }
 function tkAssetPanel(a){
   const rows=tkTickets.filter(t=>t.asset_id===a.id);
@@ -78,7 +92,7 @@ function tkForm(id='',assetId=''){
   const assetOptions=[{value:'',label:'No linked asset'},...assets.filter(a=>a.status!=='Retired').map(a=>({value:a.id,label:a.asset_tag+' · '+a.name}))];
   const parents=[{value:'',label:'No parent ticket'},...tkTickets.filter(x=>x.id!==id&&!x.parent_recurring_ticket_id).map(x=>({value:x.id,label:x.ticket_number+' · '+x.title}))];
   const fields=input('Title','title',t.title,'text',true)+'<label class="field full">Description<textarea name="description">'+esc(t.description||'')+'</textarea></label>'+
-    choice('Category','category',tkCategories,t.category||tkCategories[0])+choice('Priority','priority',tkPriorities,t.priority||'Medium')+
+    choice('Category','category',tkCategories,t.support_category||tkCategories[0])+choice('Priority','priority',tkPriorities,t.priority||'Medium')+
     choice('Status','status',tkStatuses,t.status||'Open')+choice('Requester','requester_id',people,t.requester_id||assets.find(a=>a.id===assetId)?.custodian_id||'')+
     choice('Linked asset','asset_id',assetOptions,t.asset_id||assetId)+choice('Technician','assigned_technician_id',people,t.assigned_technician_id||'')+
     input('Department / room','department_or_room',t.department_or_room)+input('External ticket ID','ticket_id',t.ticket_id)+
@@ -104,9 +118,9 @@ function tkForm(id='',assetId=''){
   const form=dialog.querySelector('form');
   function suggest(){
     const cat=form.elements.category.value,asset=form.elements.asset_id.value,room=form.elements.department_or_room.value.trim().toLowerCase();
-    dialog.querySelector('#tk-repair-fields').hidden=!['Hardware Repair','Preventive Maintenance'].includes(cat);
+    dialog.querySelector('#tk-repair-fields').hidden=!tkRepairCategory(cat);
     const matches=tkTickets.filter(x=>x.id!==id&&tkHours(x)<=60*24&&
-      ((asset&&x.asset_id===asset)||(room&&x.department_or_room?.toLowerCase()===room&&x.category===cat)));
+      ((asset&&x.asset_id===asset)||(room&&x.department_or_room?.toLowerCase()===room&&x.support_category===cat)));
     const box=dialog.querySelector('#tk-suggestion');
     box.innerHTML=matches.length>=2?'Similar issues in the last 60 days. '+tkBtn('Mark as recurring','suggest',''):'';
   }
@@ -169,8 +183,13 @@ async function tkDrawer(id){
 function tkReportData(){
   if(tkReport==='Filtered ticket queue')return {
     head:['Ticket','External ID','Title','Category','Priority','Status','Asset','Requester','Technician','Created'],
-    rows:tkFiltered().map(t=>[t.ticket_number,t.ticket_id,t.title,t.category,t.priority,t.status,t.asset_tag,
+    rows:tkFiltered().map(t=>[t.ticket_number,t.ticket_id,t.title,t.support_category||t.category,t.priority,t.status,t.asset_tag,
       t.requester_name,t.technician_name,t.created_at])
+  };
+  if(tkReport==='Tickets by support category')return {
+    head:['Support category','Total','Active','Resolved / Closed'],
+    rows:tkCategories.map(c=>{const list=tkTickets.filter(t=>t.support_category===c);return [c,list.length,
+      list.filter(t=>!tkDone(t)).length,list.filter(tkDone).length]})
   };
   if(tkReport===tkPresets[0])return {
     head:['Ticket','Title','Priority','Status','Asset','Technician','Age (hours)'],
@@ -192,7 +211,7 @@ function tkReportData(){
   }
   const groups=new Map();
   tkTickets.forEach(t=>{
-    const k=[t.asset_tag||'No asset',t.department_or_room||'No room',t.category,t.currency].join('\u001f');
+    const k=[t.asset_tag||'No asset',t.department_or_room||'No room',t.support_category||t.category,t.currency].join('\u001f');
     const g=groups.get(k)||[0,0];g[0]++;g[1]+=t.actual_cost_minor;groups.set(k,g);
   });
   return {head:['Asset','Department / room','Category','Currency','Tickets','Actual repair cost'],
@@ -200,7 +219,7 @@ function tkReportData(){
 }
 function tkReportBar(){
   return '<section class="portfolio tk-reports"><div class="eyebrow">Service desk reporting</div><h2>Quick export presets</h2>'+
-    '<div class="tk-pills">'+[...tkPresets,'Filtered ticket queue'].map(p=>tkPill(p,'report-select',p,p===tkReport)).join('')+'</div>'+
+    '<div class="tk-pills">'+[...tkPresets,'Tickets by support category','Filtered ticket queue'].map(p=>tkPill(p,'report-select',p,p===tkReport)).join('')+'</div>'+
     '<div class="actions">'+tkBtn('CSV','report-csv')+tkBtn('Excel','report-xls')+tkBtn('Print / Save PDF','report-print')+'</div></section>';
 }
 function tkExport(kind){
@@ -254,7 +273,7 @@ function tkImport(){
         if(!person||(v.technician&&!tech)||((v.asset_tag||v.serial_number)&&!asset))throw Error('Row '+(i+2)+': employee or asset not found.');
         const canonical=(s,list,fallback)=>s?(list.find(x=>x.toLowerCase()===s.toLowerCase())||s):fallback;
         return {...v,requester_id:person.id,assigned_technician_id:tech?.id||'',asset_id:asset?.id||'',
-          category:canonical(v.category,tkCategories,'General Support'),priority:canonical(v.priority,tkPriorities,'Medium'),
+          category:canonical(v.category,tkCategories,'General inquiry and other'),priority:canonical(v.priority,tkPriorities,'Medium'),
           status:canonical(v.status,tkStatuses,'Open'),currency:v.currency||'KES'};
       });
       if(!parsed.length||parsed.length>500)throw Error('Import 1–500 rows.');
@@ -285,7 +304,8 @@ document.addEventListener('click',async e=>{
       tkFilter.quick=tkFilter.quick===id?'':id;render();
     }
     if(action==='technician')tkTechnician();
-    if(action==='clear'){tkFilter={search:'',status:'All',priority:'',quick:'',tech:'',hours:72};render()}
+    if(action==='toggle-group'){tkFilter.group=!tkFilter.group;render()}
+    if(action==='clear'){tkFilter={search:'',status:'All',priority:'',quick:'',tech:'',category:'',group:true,hours:72};render()}
     if(action==='sync')tkSyncModal();
     if(action==='refresh'){await api('tickets/refresh','POST',{});if(dialog.open)dialog.close();await refresh();render();toast('Local ticket register refreshed')}
     if(action==='import')tkImport();
@@ -294,6 +314,9 @@ document.addEventListener('click',async e=>{
     if(action==='report-select'){tkReport=id;render()}
     if(action.startsWith('report-'))tkExport(action.slice(7));
   }catch(err){toast(err.message)}
+});
+document.addEventListener('change',e=>{
+  if(e.target.name==='tk-category-filter'){tkFilter.category=e.target.value;tkRows()}
 });
 function tkTechnician(mine=false){
   if(dialog.open)dialog.close();

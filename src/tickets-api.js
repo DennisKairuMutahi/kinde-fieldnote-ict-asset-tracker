@@ -1,5 +1,4 @@
-const categories=['Hardware Repair','Preventive Maintenance','Software / License','Network / Connectivity',
-  'Onboarding / Offboarding','General Support','Others'];
+import { normalizeCategory, legacyCategory } from './ticket-categories.js';
 const priorities=['Low','Medium','High','Critical'];
 const statuses=['Open','Pending','In Progress','Resolved','Closed'];
 const repairs=['Hardware Repair','Preventive Maintenance'];
@@ -35,7 +34,8 @@ const select=`SELECT t.*,a.asset_tag,a.serial_number,a.name AS asset_name,
   r.full_name AS requester_name,e.full_name AS technician_name,
   (SELECT COUNT(*) FROM tickets x WHERE julianday(x.created_at)>=julianday('now','-60 days')
     AND ((t.asset_id IS NOT NULL AND x.asset_id=t.asset_id)
-      OR (coalesce(t.department_or_room,'')<>'' AND x.department_or_room=t.department_or_room AND x.category=t.category))) AS related_count
+      OR (coalesce(t.department_or_room,'')<>'' AND x.department_or_room=t.department_or_room
+        AND coalesce(x.support_category,x.category)=coalesce(t.support_category,t.category)))) AS related_count
   FROM tickets t LEFT JOIN assets a ON a.id=t.asset_id
   JOIN employees r ON r.id=t.requester_id LEFT JOIN employees e ON e.id=t.assigned_technician_id`;
 async function getTicket(db,id){
@@ -44,8 +44,11 @@ async function getTicket(db,id){
   return t;
 }
 async function fields(db,d,id=null){
-  const category=text(d,'category',true),priority=text(d,'priority',true),status=text(d,'status',true);
-  if(!categories.includes(category)||!priorities.includes(priority)||!statuses.includes(status))throw err('Choose a valid category, priority and status.');
+  const incoming=text(d,'category',true),supportCategory=normalizeCategory(incoming);
+  const previous=id?await one(db,'SELECT category,support_category FROM tickets WHERE id=?',id):null;
+  const category=legacyCategory(supportCategory,previous?.category||incoming);
+  const priority=text(d,'priority',true),status=text(d,'status',true);
+  if(!supportCategory||!category||!priorities.includes(priority)||!statuses.includes(status))throw err('Choose a valid category, priority and status.');
   const requester=text(d,'requester_id',true),asset=text(d,'asset_id')||null,tech=text(d,'assigned_technician_id')||null;
   if(!await one(db,'SELECT id FROM employees WHERE id=?',requester))throw err('Requester not found.');
   if(tech&&!await one(db,"SELECT id FROM employees WHERE id=? AND status='Active'",tech))throw err('Choose an active technician.');
@@ -59,7 +62,7 @@ async function fields(db,d,id=null){
     category,priority,status,asset,requester,text(d,'department_or_room')||null,tech,
     repairs.includes(category)?text(d,'repair_vendor')||null:null,repairs.includes(category)?text(d,'repair_rma')||null:null,
     repairs.includes(category)?amount(d.estimated_cost):0,repairs.includes(category)?amount(d.actual_cost):0,currency,
-    d.is_recurring_flag||parent?1:0,parent,text(d,'resolution_notes',false,8000)||null];
+    d.is_recurring_flag||parent?1:0,parent,text(d,'resolution_notes',false,8000)||null,supportCategory];
 }
 async function save(db,d,id=null,importing=false){
   const values=await fields(db,d,id),time=now(),status=values[6];
@@ -68,7 +71,7 @@ async function save(db,d,id=null,importing=false){
     const prev=await getTicket(db,id);
     await sql(db,`UPDATE tickets SET ticket_id=?,url=?,title=?,description=?,category=?,priority=?,status=?,asset_id=?,
       requester_id=?,department_or_room=?,assigned_technician_id=?,repair_vendor=?,repair_rma=?,estimated_cost_minor=?,
-      actual_cost_minor=?,currency=?,is_recurring_flag=?,parent_recurring_ticket_id=?,resolution_notes=?,updated_at=?,
+      actual_cost_minor=?,currency=?,is_recurring_flag=?,parent_recurring_ticket_id=?,resolution_notes=?,support_category=?,updated_at=?,
       closed_at=? WHERE id=?`,...values,time,closed?(prev.closed_at||time):null,id).run();
     return await getTicket(db,id);
   }
@@ -76,8 +79,8 @@ async function save(db,d,id=null,importing=false){
   const key=uuid(),number='TKT-'+String(n.n).padStart(4,'0'),created=importing?timestamp(d.created_at):time;
   await sql(db,`INSERT INTO tickets(id,ticket_number,ticket_id,url,title,description,category,priority,status,asset_id,
     requester_id,department_or_room,assigned_technician_id,repair_vendor,repair_rma,estimated_cost_minor,actual_cost_minor,
-    currency,is_recurring_flag,parent_recurring_ticket_id,resolution_notes,created_at,updated_at,closed_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,key,number,...values,created,time,closed).run();
+    currency,is_recurring_flag,parent_recurring_ticket_id,resolution_notes,support_category,created_at,updated_at,closed_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,key,number,...values,created,time,closed).run();
   return await getTicket(db,key);
 }
 export async function ticketRequest({request,env,params}){

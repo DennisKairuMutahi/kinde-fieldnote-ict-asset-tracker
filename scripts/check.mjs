@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { supportCategories } from '../src/ticket-categories.js';
 import { onRequest } from '../functions/api/[[path]].js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const raw=new DatabaseSync(':memory:');
@@ -14,6 +15,7 @@ raw.exec(`
 `);
 raw.exec(read('migrations/0002_inventory.sql'));
 raw.exec(read('migrations/0003_tickets.sql'));
+raw.exec(read('migrations/0004_ticket_categories.sql'));
 assert.equal(raw.prepare('SELECT count(*) n FROM assets').get().n,1);
 assert.equal(raw.prepare('SELECT count(*) n FROM assets WHERE custodian_id IS NOT NULL').get().n,1);
 assert.throws(()=>raw.exec("UPDATE audit_logs SET notes='changed'"));
@@ -76,6 +78,7 @@ const ticket={title:'Repair test',description:'Screen issue',category:'Hardware 
   currency:'KES',estimated_cost:'100.50',actual_cost:'85.25',repair_vendor:'Workshop'};
 [s,r]=await call('POST','tickets',ticket);assert.equal(s,201,JSON.stringify(r));
 const tid=r.ticket.id;assert.equal(r.ticket.ticket_number,'TKT-0001');
+assert.equal(r.ticket.support_category,'Hardware and computer maintenance');
 [s,r]=await call('POST','tickets/'+tid+'/asset-sync',{action:'start',actor:'IT'});assert.equal(s,200,JSON.stringify(r));
 [s,r]=await call('POST','tickets/'+tid+'/notes',{author_name:'IT',note_text:'Parts ordered',is_internal:true});
 assert.equal(s,201,JSON.stringify(r));
@@ -88,7 +91,18 @@ assert.equal(s,200,JSON.stringify(r));
 assert.equal(s,200,JSON.stringify(r));assert.equal(r.results[0].ok,true);assert.equal(r.results[1].ok,false);
 [s,r]=await call('POST','tickets/import',{rows:[{...ticket,ticket_id:'SW-1',status:'Pending'}]});
 assert.equal(r.results[0].ok,true);assert.equal(raw.prepare("SELECT count(*) n FROM tickets WHERE ticket_id='SW-1'").get().n,1);
-seed.exec(read('migrations/0003_tickets.sql'));seed.exec(read('seeds/tickets-demo.sql'));
+assert.equal(supportCategories.length,19);
+for(const category of supportCategories){
+  [s,r]=await call('POST','tickets',{...ticket,category,status:'Open'});
+  assert.equal(s,201,JSON.stringify(r));assert.equal(r.ticket.support_category,category);
+}
+const legacy=new DatabaseSync(':memory:');legacy.exec('PRAGMA foreign_keys=ON');
+for(const p of ['migrations/0001_initial.sql','migrations/0002_inventory.sql','migrations/0003_tickets.sql','seeds/demo.sql'])legacy.exec(read(p));
+legacy.exec("INSERT INTO tickets(id,ticket_number,title,category,priority,status,requester_id,created_at,updated_at) SELECT 'legacy','TKT-0099','Existing service','Preventive Maintenance','Low','Open',id,'2025-01-01','2025-01-01' FROM employees LIMIT 1");
+legacy.exec(read('migrations/0004_ticket_categories.sql'));
+assert.equal(legacy.prepare("SELECT category,support_category FROM tickets WHERE id='legacy'").get().category,'Preventive Maintenance');
+assert.equal(legacy.prepare("SELECT support_category FROM tickets WHERE id='legacy'").get().support_category,'Hardware and computer maintenance');
+seed.exec(read('migrations/0003_tickets.sql'));seed.exec(read('migrations/0004_ticket_categories.sql'));seed.exec(read('seeds/tickets-demo.sql'));
 assert.equal(seed.prepare('SELECT count(*) n FROM tickets').get().n,14);
 seed.exec(read('seeds/tickets-demo.sql'));assert.equal(seed.prepare('SELECT count(*) n FROM tickets').get().n,14);
 assert.equal(seed.prepare('SELECT count(*) n FROM ticket_handoff_notes').get().n,4);
