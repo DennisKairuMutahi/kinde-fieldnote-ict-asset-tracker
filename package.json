@@ -1,6 +1,6 @@
 {
   "name": "kinde-fieldnote-ict-asset-tracker",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "ICT asset register for Cloudflare Pages and D1",
@@ -8,7 +8,11 @@
     "build": "node scripts/build.mjs",
     "dev": "npm run build && wrangler pages dev dist",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "db:remote": "wrangler d1 migrations apply DB --remote"
+    "db:remote": "wrangler d1 migrations apply DB --remote",
+    "start": "node scripts/local-server.mjs",
+    "demo": "node scripts/local-server.mjs --demo",
+    "seed:generate": "node scripts/seed-demo.mjs",
+    "check": "node scripts/check.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -17,3 +21,4 @@
     "wrangler": "^4.0.0"
   }
 }
+

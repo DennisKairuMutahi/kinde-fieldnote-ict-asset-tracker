@@ -1,12 +1,12 @@
 {
   "name": "kinde-fieldnote-ict-asset-tracker",
+  "compatibility_date": "2025-01-01",
   "pages_build_output_dir": "./dist",
-  "compatibility_date": "2026-12-01",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "kinde-fieldnote-ict-assets",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_name": "REPLACE_WITH_DATABASE_NAME",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
       "migrations_dir": "migrations"
     }
   ]
